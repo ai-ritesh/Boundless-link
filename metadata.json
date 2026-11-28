@@ -1,0 +1,6 @@
+{
+  "name": "Co-op Physics Chain Exploration",
+  "description": "A 2D online co-op physics-based exploration game where two players are connected by a physical magical chain to solve environmental puzzles.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
