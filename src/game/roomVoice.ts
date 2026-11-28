@@ -31,7 +31,12 @@ export class RoomVoice {
     this.callbacks.status('requesting');
     const generation = ++this.generation;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: false,
+        channelCount: { ideal: 1 },
+      } });
       if (generation !== this.generation) {
         stream.getTracks().forEach(track => track.stop());
         return;

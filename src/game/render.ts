@@ -3,7 +3,7 @@ import { bossNames, gateNames, gemPosition, sharksAt, swingAt, titanRunes } from
 import type { Route } from './trail';
 import type { PlayerIndex, Run } from './expedition';
 
-export type View = { x: number; y: number; ready: boolean };
+export type View = { x: number; y: number; ready: boolean; elapsed: number; compact: boolean };
 const palettes = [
   ['#245464', '#74b1a7', '#ffe2a4', '#437982', '#294f59', '#a8d484', '#507763'],
   ['#40334e', '#b97a66', '#ffd193', '#7e5b61', '#503a50', '#e6a063', '#875d60'],
@@ -75,7 +75,7 @@ function stroke(c: Context, color: string, width: number, points: number[][]) {
   c.stroke();
 }
 
-function backdrop(c: Context, w: number, h: number, x: number, zone: number, t: number) {
+function backdrop(c: Context, w: number, h: number, x: number, zone: number, t: number, compact: boolean) {
   const [top, middle, sun, far, near] = palettes[zone];
   const sky = c.createLinearGradient(0, 0, 0, h);
   sky.addColorStop(0, top);
@@ -91,7 +91,7 @@ function backdrop(c: Context, w: number, h: number, x: number, zone: number, t: 
   c.fillStyle = aura;
   c.fillRect(0, 0, w, h);
   disc(c, sunX, sunY, h * 0.122, sun + 'd8');
-  for (let i = 0; i < 35; i++) {
+  for (let i = 0; i < (compact ? 16 : 35); i++) {
     const px = (noise(i + 57) * w + t * (0.4 + noise(i) * 1.5)) % w;
     disc(c, px, noise(i + 230) * h * 0.74, 0.6 + noise(i + 4) * 1.25, '#feeac47a');
   }
@@ -109,7 +109,7 @@ function backdrop(c: Context, w: number, h: number, x: number, zone: number, t: 
     points.push([w, h]);
     shape(c, points, layer === 0 ? far : layer === 1 ? near + 'b8' : near);
   }
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < (compact ? 2 : 6); i++) {
     const px = ((noise(i + 82) * (w + 420) - x * 0.05 + t * 3) % (w + 420) + w + 420) % (w + 420) - 270;
     const py = h * (0.39 + 0.47 * noise(i + 114));
     const fog = c.createRadialGradient(px + 145, py, 2, px + 145, py, 145);
@@ -154,7 +154,7 @@ function terrain(c: Context, route: Route, left: number, w: number, t: number, r
     const y = p.y + falling * falling * 0.27;
     for (let n = 0; n < width / 70; n++) {
       const px = x + 16 + n * 70 + noise(x + n) * 22;
-      if (px > x + width - 10) continue;
+      if (px > x + width - 10 || px < left - 90 || px > left + w + 90) continue;
       if (zone === 0) tree(c, px, y + 5, 28 + noise(px) * (deep ? 150 : 32), px, '#1c3839a0');
       if (deep && n % 3 === 1 && zone > 0) {
         const height = 55 + noise(px) * 160;
@@ -164,7 +164,7 @@ function terrain(c: Context, route: Route, left: number, w: number, t: number, r
     }
     shape(c, [[x, y + 3], [x + width, y + 3], [x + width - 14, y + 43], [x + width * 0.72, y + depth * 0.8], [x + width * 0.38, y + depth], [x + 12, y + depth * 0.57]], shadow);
     shape(c, [[x, y + 4], [x + width, y + 4], [x + width - 25, y + 37], [x + width * 0.76, y + 57], [x + width * 0.5, y + 46], [x + width * 0.24, y + 35], [x + 8, y + 41]], face);
-    for (let n = 16; n < width - 10; n += 42) {
+    for (let n = Math.max(0, Math.floor((left - x - 80) / 42)) * 42 + 16; n < width - 10 && x + n < left + w + 50; n += 42) {
       const f = noise(x + n);
       shape(c, [[x + n, y + 13], [x + n + 15, y + 5], [x + n + 32, y + 20 + 11 * f], [x + n + 11, y + 38]], light + '77');
       if (zone === 1 && f > 0.7) stroke(c, '#ffa16d66', 2, [[x + n, y + 27], [x + n - 3, y + 38], [x + n + 7, y + 53]]);
@@ -599,15 +599,16 @@ export function render(c: Context, w: number, h: number, run: Run, view: View, t
     .filter(p => midpoint + 185 > p.x && midpoint - 96 < p.x + p.width && p.y >= feet - 34 && p.y < feet + 320)
     .reduce((lowest, p) => Math.max(lowest, p.y), feet);
   const targetY = titan ? activeRoute.arena!.y - vh * 0.73 : preview ? 565 - vh * 0.74 : landing - vh * (h > w ? 0.60 : 0.66);
-  view.x = view.ready ? mix(view.x, targetX, 0.09) : targetX;
-  view.y = view.ready ? mix(view.y, targetY, 0.09) : targetY;
+  const cameraBlend = 1 - Math.exp(-view.elapsed / 177);
+  view.x = view.ready ? mix(view.x, targetX, cameraBlend) : targetX;
+  view.y = view.ready ? mix(view.y, targetY, cameraBlend) : targetY;
   view.ready = true;
   const visible = nearby.slice().reverse().find(({ route }) => midpoint >= route.start)?.route ?? nearby[0].route;
   const zone = visible.start ? visible.palette : midpoint < 1100 ? 0 : midpoint < 2500 ? 1 : 2;
-  backdrop(c, w, h, view.x, zone, time);
+  backdrop(c, w, h, view.x, zone, time, view.compact);
   if (titan) titanBackdrop(c, w, h, run, time);
   else if (zone === 1 || zone === 2) {
-    for (let i = 0; i < 47; i++) {
+    for (let i = 0; i < (view.compact ? 22 : 47); i++) {
       const px = (noise(i + 951) * w + time * (8 + noise(i) * 18)) % w;
       const py = (noise(i + 117) * h + time * (16 + noise(i + 8) * 29)) % h;
       if (zone === 2) disc(c, px, py, 0.8 + noise(i) * 2, '#f5fbffae');
@@ -676,7 +677,7 @@ export function render(c: Context, w: number, h: number, run: Run, view: View, t
     c.globalAlpha = 1;
     if (preview) return;
     const name = names[i] || (i === 0 ? 'Sol' : 'Luna');
-    c.font = '700 12px system-ui';
+    c.font = view.compact ? '700 10px system-ui' : '700 12px system-ui';
     c.textAlign = 'center';
     const width = c.measureText(name).width + 16;
     rounded(c, p.x - width / 2, p.y - 67, width, 17, 5, '#17232cda');

@@ -210,6 +210,7 @@ button.glass:hover { background: #2b4449; }
 .dialog-icon { color: var(--sand); }
 .dialog .close { position: absolute; right: 10px; top: 10px; padding: 4px; min-height: 34px; width: 34px; }
 .room-code { font: 700 clamp(1.65rem, 5vw, 2.6rem)/1.2 ui-monospace, monospace; letter-spacing: 0.2em; color: var(--sand); padding-left: 0.2em; }
+.mobile-objective { display: none; }
 
 @media (max-width: 730px) {
   .lobby-layout { grid-template-columns: 1fr; }
@@ -266,12 +267,7 @@ button.glass:hover { background: #2b4449; }
   .join-form { padding-top: 3px; }
   .solo-button { margin-top: 0; }
   .lobby-scene { min-height: 0; }
-  .game-top { grid-template-columns: 1fr minmax(0, auto) 1fr; padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left)); }
-  .game-top .glass, .zone { min-height: 40px; }
-  .game-status { top: calc(max(6px, env(safe-area-inset-top)) + 44px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); gap: 5px; }
-  .game-status .glass { min-height: 30px; padding-block: 4px; }
-  .objective { font-size: 0.78rem; flex-wrap: wrap; gap: 3px 8px; }
-  .overlay { align-items: start; padding: calc(max(6px, env(safe-area-inset-top)) + 76px) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  .overlay { align-items: start; }
   .dialog { gap: 9px; padding: 14px; }
   .dialog h2 { font-size: 1.55rem; }
   .dialog p { font-size: 0.88rem; }
@@ -282,7 +278,33 @@ button.glass:hover { background: #2b4449; }
 @media (orientation: landscape) and (max-height: 460px) and (any-pointer: coarse) {
   .touch-pad { --control-size: clamp(40px, 12dvh, 49px); grid-template: repeat(3, var(--control-size)) / repeat(3, var(--control-size)); }
   .touch-controls .touch-jump { width: 66px; height: 59px; }
-  .reaction { bottom: max(12px, env(safe-area-inset-bottom)); max-width: min(46%, 380px); }
+}
+@media (max-width: 600px), (orientation: landscape) and (max-height: 460px) {
+  .game-hud {
+    position: absolute;
+    z-index: 2;
+    top: max(6px, env(safe-area-inset-top));
+    left: max(8px, env(safe-area-inset-left));
+    right: max(8px, env(safe-area-inset-right));
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    gap: 4px;
+    align-items: center;
+  }
+  .game-top, .game-status { display: contents; }
+  .game-controls { min-width: 0; gap: 3px; }
+  .game-controls:first-child { grid-area: 1 / 1; }
+  .game-controls:last-child { grid-area: 1 / 4; }
+  .zone { grid-area: 1 / 2; justify-self: center; min-width: 0; max-width: 100%; min-height: 0; padding: 5px 8px; font-size: 0.71rem; }
+  .zone > span { min-width: 0; }
+  .zone-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .zone svg, .zone small, .game-status .stats, .game-status .objective, .chat-label, .offline-chat-toggle, .game .reaction, .game .keyboard { display: none; }
+  .game-top .glass, .chat-toggle { min-height: 40px; padding: 4px 7px; font-size: 0.74rem; white-space: nowrap; }
+  .game-top .icon-button, .chat-toggle { width: 40px; }
+  .chat-toggle { grid-area: 1 / 3; padding-inline: 0; gap: 2px; }
+  .chat-toggle i { position: absolute; top: 6px; right: 6px; }
+  .dialog .mobile-objective { display: block; color: var(--sand); }
+  .overlay { padding: calc(max(6px, env(safe-area-inset-top)) + 48px) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

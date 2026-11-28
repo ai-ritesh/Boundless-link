@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, CircleHelp, Compass, Cop
 import ExpeditionCanvas from './components/ExpeditionCanvas';
 import RoomChat from './components/RoomChat';
 import { RoomVoice } from './game/roomVoice';
+import { RoomMotion } from './game/motion';
 import type { VoiceStatus } from './game/roomVoice';
 import type { ChatMessage } from './game/comms';
 import { CONDUIT_CHARGE_TICKS, controlNames, MAX_HEARTS, neutral, newRun, objective, resetAtCheckpoint, step, STEP_RATE, TITAN_CHARGE } from './game/expedition';
@@ -89,6 +90,7 @@ export default function App() {
   const audio = useRef<HTMLAudioElement>(null);
   const chatToggle = useRef<HTMLButtonElement>(null);
   const live = useRef(newRun());
+  const [roomMotion] = useState(() => new RoomMotion());
   const nameRef = useRef<Names>(emptyNames());
   const preview = useRef(lobbyRun());
   const socket = useRef<WebSocket | null>(null);
@@ -180,11 +182,13 @@ export default function App() {
       }
       if (msg.type === 'welcome') {
         clearTimeout(timeout);
+        roomMotion.clear();
         enter({ mode: 'online', code: msg.code, slot: msg.slot, token: msg.token });
         setCode(msg.code);
         setStatus('connected');
         send({ type: 'input', ...input.current[0] });
       }
+      roomMotion.push(msg.run, performance.now());
       accept(msg.run, msg.names);
     };
     ws.onclose = () => {
@@ -213,6 +217,7 @@ export default function App() {
     send({ type: 'leave' });
     socket.current?.close();
     socket.current = null;
+    roomMotion.clear();
     sessionRef.current = null;
     setSession(null);
     setStatus('idle');
@@ -253,6 +258,7 @@ export default function App() {
   useEffect(() => {
     const element = audio.current;
     if (!element) return;
+    element.volume = 0.65;
     element.srcObject = remoteStream;
     if (remoteStream) playAudio();
     else setAudioBlocked(false);
@@ -317,17 +323,21 @@ export default function App() {
     const tick = 1000 / STEP_RATE;
     let last = performance.now();
     let carry = 0;
-    const timer = window.setInterval(() => {
-      const now = performance.now();
+    let frame: number;
+    function update(now: number) {
       carry = Math.min(carry + now - last, tick * 5);
       last = now;
-      while (carry >= tick) {
-        step(live.current, input.current);
-        carry -= tick;
+      if (carry >= tick) {
+        while (carry >= tick) {
+          step(live.current, input.current);
+          carry -= tick;
+        }
+        accept(live.current, nameRef.current);
       }
-      accept(live.current, nameRef.current);
-    }, 12);
-    return () => clearInterval(timer);
+      frame = requestAnimationFrame(update);
+    }
+    frame = requestAnimationFrame(update);
+    return () => cancelAnimationFrame(frame);
   }, [offline, help]);
 
   useEffect(() => () => {
@@ -420,37 +430,39 @@ export default function App() {
     <main className="game" onContextMenu={event => {
       if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
     }}>
-      <ExpeditionCanvas run={live} names={nameRef} slot={mySlot} />
+      <ExpeditionCanvas run={live} names={nameRef} slot={mySlot} motion={offline ? undefined : roomMotion} />
       {session.mode === 'online' && <audio ref={audio} autoPlay playsInline />}
-      <header className="game-top">
-        <div className="game-controls">
-          <button className="glass" onClick={leave}>Lobby</button>
-          {session.mode === 'online' && <button className="glass" onClick={() => void copyInvite()} aria-label={'Copy invite for room ' + session.code}><Copy size={15} /> {copied ? 'Copied' : session.code}</button>}
+      <div className="game-hud">
+        <header className="game-top">
+          <div className="game-controls">
+            <button className="glass" onClick={leave}>Lobby</button>
+            {session.mode === 'online' && <button className="glass" onClick={() => void copyInvite()} aria-label={'Copy invite for room ' + session.code}><Copy size={15} /> {copied ? 'Copied' : session.code}</button>}
+          </div>
+          <div className="zone">{solo ? <Compass size={16} /> : <Link2 size={16} />}<span><span className="zone-name">{hud.zone}</span>{hud.stage > 0 ? <small>Trail {hud.stage} · Endless ascent</small> : solo && <small>Solo Adventure</small>}</span></div>
+          <div className="game-controls">
+            {!waiting && <button className="glass icon-button" aria-label="Return to checkpoint" title="Return to checkpoint" onClick={reset}><RotateCcw size={18} /></button>}
+            <button className="glass icon-button" aria-label="Controls and help" onClick={() => setHelp(true)}><CircleHelp size={19} /></button>
+          </div>
+        </header>
+        <div className="game-status">
+          <div className="glass stats">
+            <div className="hearts" aria-label={hud.hearts + ' of ' + MAX_HEARTS + ' hearts'}>{Array.from({ length: MAX_HEARTS }, (_, index) => <Heart key={index} size={18} fill={index < hud.hearts ? 'currentColor' : 'none'} />)}</div>
+            <span title="Trail gems collected" aria-label={hud.gems + ' trail gems collected'}><Gem size={17} /> {hud.gems}</span>
+            <span title="Gates opened" aria-label={hud.gates + ' gates opened'}><Link2 size={17} /> {hud.gates}</span>
+          </div>
+          <button ref={chatToggle} className={'glass chat-toggle' + (offline ? ' offline-chat-toggle' : '')}
+            aria-label={(unread ? 'Room chat, unread messages' : 'Open room chat') + (voiceStatus === 'connected' ? (micMuted ? ', microphone muted' : ', microphone active') : '')}
+            onClick={() => toggleChat(true)}>
+            <MessageCircle size={17} aria-hidden="true" /> <span className="chat-label">Chat</span>{unread && <i aria-hidden="true" />}
+            {voiceStatus === 'connected' && (micMuted ? <MicOff size={14} aria-hidden="true" /> : <Mic className="mic-live" size={14} aria-hidden="true" />)}
+          </button>
+          {!waiting && <div className="glass objective" role="status">{hud.objective}
+            {hud.progress && <span>{hud.progress}</span>}
+            {hud.keyStatus && <span>{hud.keyStatus}</span>}
+            {hud.boss && <span>{hud.boss.name} {hud.boss.hp}/{hud.boss.maxHp}</span>}
+            {hud.boss?.power != null && <span>Power {hud.boss.power}%</span>}
+          </div>}
         </div>
-        <div className="zone">{solo ? <Compass size={16} /> : <Link2 size={16} />}<span>{hud.zone}{hud.stage > 0 ? <small>Trail {hud.stage} · Endless ascent</small> : solo && <small>Solo Adventure</small>}</span></div>
-        <div className="game-controls">
-          {!waiting && <button className="glass icon-button" aria-label="Return to checkpoint" title="Return to checkpoint" onClick={reset}><RotateCcw size={18} /></button>}
-          <button className="glass icon-button" aria-label="Controls and help" onClick={() => setHelp(true)}><CircleHelp size={19} /></button>
-        </div>
-      </header>
-      <div className="game-status">
-        <div className="glass stats">
-          <div className="hearts" aria-label={hud.hearts + ' of ' + MAX_HEARTS + ' hearts'}>{Array.from({ length: MAX_HEARTS }, (_, index) => <Heart key={index} size={18} fill={index < hud.hearts ? 'currentColor' : 'none'} />)}</div>
-          <span title="Trail gems collected" aria-label={hud.gems + ' trail gems collected'}><Gem size={17} /> {hud.gems}</span>
-          <span title="Gates opened" aria-label={hud.gates + ' gates opened'}><Link2 size={17} /> {hud.gates}</span>
-        </div>
-        <button ref={chatToggle} className="glass chat-toggle"
-          aria-label={(unread ? 'Room chat, unread messages' : 'Open room chat') + (voiceStatus === 'connected' ? (micMuted ? ', microphone muted' : ', microphone active') : '')}
-          onClick={() => toggleChat(true)}>
-          <MessageCircle size={17} aria-hidden="true" /> Chat{unread && <i aria-hidden="true" />}
-          {voiceStatus === 'connected' && (micMuted ? <MicOff size={14} aria-hidden="true" /> : <Mic className="mic-live" size={14} aria-hidden="true" />)}
-        </button>
-        {!waiting && <div className="glass objective" role="status">{hud.objective}
-          {hud.progress && <span>{hud.progress}</span>}
-          {hud.keyStatus && <span>{hud.keyStatus}</span>}
-          {hud.boss && <span>{hud.boss.name} {hud.boss.hp}/{hud.boss.maxHp}</span>}
-          {hud.boss?.power != null && <span>Power {hud.boss.power}%</span>}
-        </div>}
       </div>
       {hud.reaction && !waiting && !help && (
         <div className="reaction" role="status" key={hud.reaction.until}>
@@ -500,6 +512,7 @@ export default function App() {
         <section className="dialog" role="dialog" aria-modal="true" aria-label="How to climb">
           <button className="close secondary" autoFocus aria-label="Close help" onClick={() => setHelp(false)}><X size={20} /></button>
           <h2>How to climb</h2>
+          {!waiting && <p className="mobile-objective">{[hud.objective, hud.progress, hud.keyStatus].filter(Boolean).join(' · ')}</p>}
           <p>Move with A and D or the arrow keys. Jump with Space or Up. Hold E or Down on solid ground to brace.</p>
           <p>In water, use W/S or Up/Down to change depth. On touch screens, use the left pad. Hold the jump button to swim faster.</p>
           {local && <p>On a shared keyboard, the arrow keys control the second climber. Press Q or tap Swap to switch who you control.</p>}
