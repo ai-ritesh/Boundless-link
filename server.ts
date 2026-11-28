@@ -47,7 +47,11 @@ function send(ws: WebSocket, message: ServerMessage) {
 
 function broadcast(room: Room) {
   const message: ServerMessage = { type: 'state', names: names(room), run: room.run };
-  for (const member of room.members) if (member?.ws) send(member.ws, message);
+  const state = JSON.stringify(message);
+  for (const member of room.members) {
+    const ws = member?.ws;
+    if (ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 32_000) ws.send(state);
+  }
 }
 
 function voicePresence(room: Room) {
@@ -168,14 +172,15 @@ setInterval(() => {
   const now = performance.now();
   elapsed = Math.min(elapsed + now - last, stepTime * 5);
   last = now;
+  let snapshotDue = false;
   while (elapsed >= stepTime) {
     elapsed -= stepTime;
     tick++;
+    if (tick % 2 === 0) snapshotDue = true;
     for (const room of rooms.values()) {
       const [a, b] = room.members;
       if (a?.ws && b?.ws) {
         step(room.run, [a.input, b.input]);
-        if (tick % 2 === 0) broadcast(room);
       }
       if (tick % STEP_RATE === 0 && room.members.every(member => !member || (!member.ws && member.expires <= Date.now()))) rooms.delete(room.code);
     }
@@ -191,6 +196,9 @@ setInterval(() => {
         }
       }
     }
+  }
+  if (snapshotDue) {
+    for (const room of rooms.values()) if (room.members[0]?.ws && room.members[1]?.ws) broadcast(room);
   }
 }, 8).unref();
 

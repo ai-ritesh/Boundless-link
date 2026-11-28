@@ -3,7 +3,7 @@ import { bossNames, gateNames, gemPosition, sharksAt, swingAt, titanRunes } from
 import type { Route } from './trail';
 import type { PlayerIndex, Run } from './expedition';
 
-export type View = { x: number; y: number; ready: boolean; elapsed: number; compact: boolean };
+export type View = { x: number; y: number; scale: number; ready: boolean; elapsed: number; compact: boolean };
 const palettes = [
   ['#245464', '#74b1a7', '#ffe2a4', '#437982', '#294f59', '#a8d484', '#507763'],
   ['#40334e', '#b97a66', '#ffd193', '#7e5b61', '#503a50', '#e6a063', '#875d60'],
@@ -109,7 +109,7 @@ function backdrop(c: Context, w: number, h: number, x: number, zone: number, t: 
     points.push([w, h]);
     shape(c, points, layer === 0 ? far : layer === 1 ? near + 'b8' : near);
   }
-  for (let i = 0; i < (compact ? 2 : 6); i++) {
+  for (let i = 0; i < (compact ? 0 : 6); i++) {
     const px = ((noise(i + 82) * (w + 420) - x * 0.05 + t * 3) % (w + 420) + w + 420) % (w + 420) - 270;
     const py = h * (0.39 + 0.47 * noise(i + 114));
     const fog = c.createRadialGradient(px + 145, py, 2, px + 145, py, 145);
@@ -590,16 +590,29 @@ export function render(c: Context, w: number, h: number, run: Run, view: View, t
   const activeRoute = nearby.find(entry => entry.index === run.stage)!.route;
   const lastSurge = run.reaction?.kind === 'power' && run.reaction.until > run.tick + 120;
   const titan = activeRoute.arena?.kind === 'titan' && !preview && run.boss?.phase !== 'idle' && (!!run.boss?.hp || lastSurge);
-  const scale = Math.min(w / (preview ? 680 : 660), h / 560, preview ? 1.65 : 1.25);
+  const closeView = view.compact && !preview && !titan;
+  const teamHeight = Math.abs(a.y - (b?.y ?? a.y));
+  const teamWidth = Math.abs(a.x - (b?.x ?? a.x));
+  const targetScale = closeView
+    ? Math.min(w / Math.max(390, teamWidth + 124), h / Math.max(325, teamHeight + 112), 1.25)
+    : Math.min(w / (preview ? 680 : 660), h / 560, preview ? 1.65 : 1.25);
+  const cameraBlend = 1 - Math.exp(-view.elapsed / (closeView ? 115 : 177));
+  const scale = closeView && view.ready ? mix(view.scale, targetScale, cameraBlend) : targetScale;
+  view.scale = scale;
   const vw = w / scale;
   const vh = h / scale;
-  const targetX = titan ? run.boss!.x - vw / 2 : preview ? 475 - vw / 2 : Math.max(-40, midpoint - vw * 0.38);
+  const trailingX = Math.min(a.x, b?.x ?? a.x);
+  const targetX = titan ? run.boss!.x - vw / 2 : preview ? 475 - vw / 2
+    : Math.max(-40, closeView ? Math.min(midpoint - vw * 0.38, trailingX - 45) : midpoint - vw * 0.38);
   const feet = (a.y + (b?.y ?? a.y)) / 2;
   const landing = nearby.flatMap(({route}) => route.platforms)
     .filter(p => midpoint + 185 > p.x && midpoint - 96 < p.x + p.width && p.y >= feet - 34 && p.y < feet + 320)
     .reduce((lowest, p) => Math.max(lowest, p.y), feet);
-  const targetY = titan ? activeRoute.arena!.y - vh * 0.73 : preview ? 565 - vh * 0.74 : landing - vh * (h > w ? 0.60 : 0.66);
-  const cameraBlend = 1 - Math.exp(-view.elapsed / 177);
+  const lowFeet = Math.max(a.y, b?.y ?? a.y);
+  const highFeet = Math.min(a.y, b?.y ?? a.y);
+  const targetY = titan ? activeRoute.arena!.y - vh * 0.73 : preview ? 565 - vh * 0.74
+    : closeView ? Math.min(highFeet - 70, Math.max(lowFeet - vh + 34, Math.min(landing, lowFeet + 56) - vh * 0.74))
+    : landing - vh * (h > w ? 0.60 : 0.66);
   view.x = view.ready ? mix(view.x, targetX, cameraBlend) : targetX;
   view.y = view.ready ? mix(view.y, targetY, cameraBlend) : targetY;
   view.ready = true;

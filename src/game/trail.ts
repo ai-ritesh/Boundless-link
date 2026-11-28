@@ -38,27 +38,27 @@ export const openingZones = ['Fernwake Ruins', 'Ember Hollow', 'The Skyward Keep
 const opening: Route = {
   name: openingZones[0], palette: 0, start: 0, end: 4030,
   platforms: [
-    [0, 565, 1080], [290, 470, 118], [440, 420, 122], [560, 475, 145], [775, 454, 110],
-    [1170, 525, 190], [1450, 475, 1102], [1585, 382, 120], [1740, 323, 105], [1865, 385, 130],
-    [2640, 425, 157], [2885, 385, 1145], [3010, 268, 105], [3180, 220, 135], [3350, 268, 88],
+    [0, 565, 410], [290, 470, 118], [410, 510, 125], [535, 455, 175], [710, 400, 370],
+    [1170, 375, 190], [1450, 350, 1102], [1585, 257, 120], [1740, 198, 105], [1865, 260, 130],
+    [2640, 320, 157], [2885, 285, 745], [3010, 168, 105], [3180, 120, 135], [3350, 168, 88],
   ].map(([x, y, width]) => ({ x, y, width })),
   gates: [
-    { x: 910, y: 565, kind: 'plates', targets: [{ x: 630, y: 475 }, { x: 808, y: 565 }], wisps: [] },
-    { x: 2230, y: 475, kind: 'conduit', targets: [{ x: 1970, y: 453 }, { x: 2166, y: 453 }], wisps: [] },
-    { x: 3470, y: 385, kind: 'wisps', targets: [], wisps: [1, 2] },
+    { x: 910, y: 400, kind: 'plates', targets: [{ x: 630, y: 455 }, { x: 808, y: 400 }], wisps: [] },
+    { x: 2230, y: 350, kind: 'conduit', targets: [{ x: 1970, y: 328 }, { x: 2166, y: 328 }], wisps: [] },
+    { x: 3470, y: 285, kind: 'wisps', targets: [], wisps: [1, 2] },
   ],
   checkpoints: [
-    { x: 205, y: 565, after: -1 }, { x: 961, y: 565, after: 0 },
-    { x: 2362, y: 475, after: 1 }, { x: 3570, y: 385, after: 2 },
+    { x: 205, y: 565, after: -1 }, { x: 961, y: 400, after: 0 },
+    { x: 2362, y: 350, after: 1 }, { x: 3570, y: 285, after: 2 },
   ],
   gems: [
-    { x: 500, y: 389 }, { x: 1270, y: 491 }, { x: 1800, y: 289 },
-    { x: 2715, y: 390 }, { x: 3240, y: 185 }, { x: 3730, y: 344 },
+    { x: 500, y: 476 }, { x: 1270, y: 341 }, { x: 1800, y: 164 },
+    { x: 2715, y: 285 }, { x: 3240, y: 85 }, { x: 3730, y: 244 },
   ],
   wisps: [
-    { x: 1515, y: 475, min: 1480, max: 1850 },
-    { x: 3120, y: 385, min: 2930, max: 3310 },
-    { x: 3370, y: 385, min: 3150, max: 3440 },
+    { x: 1515, y: 350, min: 1480, max: 1850 },
+    { x: 3120, y: 285, min: 2930, max: 3310 },
+    { x: 3370, y: 285, min: 3150, max: 3440 },
   ],
 };
 
@@ -140,12 +140,11 @@ function openingFor(pick: (size: number) => number): Route {
   const platforms = opening.platforms.slice();
   platforms[0] = { ...platforms[0], spring: branch + 24 };
   platforms[1] = { x: ledge, y: height, width: 112 + pick(35) };
-  const bridge = hazardRoad(3590, 385, pick, true);
-  const summitIndex = platforms.findIndex(p => p.x === 2885);
-  platforms[summitIndex] = { ...platforms[summitIndex], width: 3630 - 2885 };
+  const summit = opening.gates.at(-1)!.y;
+  const bridge = hazardRoad(3590, summit, pick, true);
   const end = opening.end + extension;
-  platforms.push(...bridge.platforms, { x: 4158, y: 385, width: bridge.water!.left - 4158 },
-    { x: bridge.water!.right, y: 385, width: end - bridge.water!.right });
+  platforms.push(...bridge.platforms, { x: 4158, y: summit, width: bridge.water!.left - 4158 },
+    { x: bridge.water!.right, y: summit, width: end - bridge.water!.right });
   platforms.push({ x: branch - 16, y: 365, width: 88 });
   return {
     ...opening,
@@ -153,9 +152,9 @@ function openingFor(pick: (size: number) => number): Route {
     platforms,
     hazards: bridge.hazards,
     water: bridge.water,
-    checkpoints: [...opening.checkpoints, { x: 4167, y: 385, after: 2 }, { x: bridge.water!.right + 12, y: 385, after: 2 }],
+    checkpoints: [...opening.checkpoints, { x: 4167, y: summit, after: 2 }, { x: bridge.water!.right + 12, y: summit, after: 2 }],
     gates: opening.gates.map((gate, i) => ({ ...gate, key: [
-      { x: ledge + 51, y: height - 27 }, { x: 1640, y: 354 }, { x: 3064, y: 240 },
+      { x: ledge + 51, y: height - 27 }, { x: 1640, y: 229 }, { x: 3064, y: 140 },
     ][i] })),
     gems: [...opening.gems.map(gem => gem.x > 3630 ? { ...gem, x: end - 256, y: gem.y } : gem), { x: branch + 28, y: 333, drift: { x: 24, y: 13, phase: pick(9) } }],
   };
@@ -182,8 +181,11 @@ function gardenFor(seed: number, stage: number, pick: (size: number) => number):
   const blueprint = blueprintFor(stage, salt => randomFor(seed, salt));
   const kind = blueprint.puzzle;
   const start = opening.end + extension + (stage - 1) * length;
-  const point = (x: number, y: number) => ({ x: start + x + (x >= 768 ? extension : 0), y: y - stage * 44 });
+  const rise = 70;
+  const elevation = opening.gates.at(-1)!.y - 385 - stage * rise;
+  const point = (x: number, y: number) => ({ x: start + x + (x >= 768 ? extension : 0), y: y + elevation });
   const road: Platform[] = blueprint.road.map(([x, y, width]) => ({ ...point(x, y), width }));
+  road[0].y = point(0, 385 + rise).y;
   const garden = road[road.length - 1];
   const bridge = hazardRoad(start + 800, garden.y, pick, stage % 3 === 0 || stage % 5 === 1);
   garden.width = start + 840 - garden.x;
@@ -221,7 +223,7 @@ function gardenFor(seed: number, stage: number, pick: (size: number) => number):
     gates: [{ ...point(arena ? 1250 : 1170, 385), kind, targets: sites, wisps: kind === 'wisps' ? [0, 1] : [], key,
       math: kind === 'math' ? makeMath(pick) : undefined }],
     checkpoints: [
-      { ...point(26, 429), after: -1 },
+      { x: start + 26, y: road[0].y, after: -1 },
       { x: start + 1376, y: garden.y, after: -1 },
       ...(bridge.water ? [{ x: bridge.water.right + 12, y: garden.y, after: -1 }] : []),
       { ...point(1232, 385), after: 0 },

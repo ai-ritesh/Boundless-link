@@ -27,8 +27,7 @@ export default function ExpeditionCanvas({ run, names, slot, preview = false, mo
       setRenderError('This browser could not open the game graphics.');
       return;
     }
-    const view = { x: 0, y: 0, ready: false, elapsed: 0, compact: false };
-    const touchDevice = window.matchMedia('(any-pointer: coarse)');
+    const view = { x: 0, y: 0, scale: 1, ready: false, elapsed: 0, compact: false };
     let w = 0;
     let h = 0;
     let ratio = 1;
@@ -39,10 +38,11 @@ export default function ExpeditionCanvas({ run, names, slot, preview = false, mo
     let previousResets: number | undefined;
     const resize = () => {
       const bounds = element.getBoundingClientRect();
+      if (bounds.width !== w || bounds.height !== h) view.ready = false;
       w = bounds.width;
       h = bounds.height;
-      view.compact = touchDevice.matches && Math.min(w, h) <= 600;
-      ratio = Math.min(view.compact ? 1.25 : 2, window.devicePixelRatio || 1);
+      view.compact = w <= 600 || (w > h && h <= 460);
+      ratio = Math.min(view.compact ? 1 : 2, window.devicePixelRatio || 1);
       const width = Math.round(w * ratio);
       const height = Math.round(h * ratio);
       if (element.width !== width) element.width = width;

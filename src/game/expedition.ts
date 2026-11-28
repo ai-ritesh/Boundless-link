@@ -469,7 +469,7 @@ export function step(run: Run, controls: [Controls, Controls]) {
   updateRoad(run, route);
   moveWisps(run, route);
   updateBoss(run, route.arena);
-  const fallLine = run.stage ? route.checkpoints[0].y + 300 : 850;
+  const fallLine = route.checkpoints[run.checkpoint].y + 300;
   if (run.hearts <= 0 || run.players.some(p => p.y > fallLine)) {
     resetAtCheckpoint(run);
     return;
