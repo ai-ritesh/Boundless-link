@@ -128,7 +128,7 @@ export default function App() {
     setActive(next.slot);
   }
 
-  function connect(payload: object) {
+  function connect(payload: object, startupDeadline?: number) {
     clearTimeout(retry.current);
     const id = ++attempt.current;
     socket.current?.close();
@@ -137,6 +137,9 @@ export default function App() {
     let ws: WebSocket;
     try {
       const address = import.meta.env.VITE_GAME_WS_URL?.trim() || (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws';
+      if (startupDeadline === undefined && new URL(address).hostname.endsWith('.onrender.com')) {
+        startupDeadline = Date.now() + 75_000;
+      }
       ws = new WebSocket(address);
     } catch {
       setStatus('idle');
@@ -192,10 +195,12 @@ export default function App() {
       if (current?.mode === 'online') {
         setStatus('reconnecting');
         retry.current = window.setTimeout(() => connect({ type: 'resume', code: current.code, token: current.token }), 1200);
+      } else if (startupDeadline && Date.now() < startupDeadline) {
+        retry.current = window.setTimeout(() => connect(payload, startupDeadline), 2500);
       } else {
         setStatus('idle');
         setError(location.protocol === 'https:' && !import.meta.env.VITE_GAME_WS_URL?.trim()
-          ? 'Online play could not connect. If this site is on Vercel, set VITE_GAME_WS_URL to your multiplayer server.'
+          ? 'The online room server is unavailable. You can still play Solo Adventure or local co-op.'
           : 'Could not connect to the multiplayer server. Check that it is running and try again.');
       }
     };
@@ -412,7 +417,9 @@ export default function App() {
   }
 
   return (
-    <main className="game" onContextMenu={event => { if (!chatOpen) event.preventDefault(); }}>
+    <main className="game" onContextMenu={event => {
+      if (!(event.target instanceof HTMLInputElement)) event.preventDefault();
+    }}>
       <ExpeditionCanvas run={live} names={nameRef} slot={mySlot} />
       {session.mode === 'online' && <audio ref={audio} autoPlay playsInline />}
       <header className="game-top">

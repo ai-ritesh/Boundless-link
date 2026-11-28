@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: boundless-link-rooms
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: CLIENT_ORIGINS
+        value: https://boundless-jet.vercel.app
