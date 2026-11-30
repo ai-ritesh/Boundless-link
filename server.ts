@@ -7,7 +7,7 @@ import { controlNames, neutral, newRun, resetAtCheckpoint, step, STEP_RATE } fro
 import type { Controls, PlayerIndex, Run, ServerMessage } from './src/game/expedition.js';
 import { MAX_CHAT_LENGTH, readVoiceSignal } from './src/game/comms.js';
 
-type Member = { name: string; token: string; ws: WebSocket | null; input: Controls; expires: number; voice: boolean; chatAfter: number };
+type Member = { name: string; token: string; ws: WebSocket | null; input: Controls; inputSequence: number; pendingInput: { input: Controls; sequence: number }[]; expires: number; voice: boolean; chatAfter: number };
 type Room = { code: string; members: [Member | null, Member | null]; run: Run };
 const reconnectWindow = 90_000;
 const app = express();
@@ -46,7 +46,8 @@ function send(ws: WebSocket, message: ServerMessage) {
 }
 
 function broadcast(room: Room) {
-  const message: ServerMessage = { type: 'state', names: names(room), run: room.run };
+  const message: ServerMessage = { type: 'state', names: names(room), run: room.run,
+    inputSequence: [room.members[0]?.inputSequence ?? 0, room.members[1]?.inputSequence ?? 0] };
   const state = JSON.stringify(message);
   for (const member of room.members) {
     const ws = member?.ws;
@@ -74,8 +75,14 @@ sockets.on('connection', ws => {
     if (!room || !member || member.ws !== ws) return;
     member.ws = null;
     member.input = neutral();
+    member.pendingInput = [];
     member.voice = false;
     member.expires = Date.now() + reconnectWindow;
+    const partner = room.members[1 - slot];
+    if (partner) {
+      partner.input = neutral();
+      partner.pendingInput = [];
+    }
     if (leave) room.members[slot] = null;
     broadcast(room);
     voicePresence(room);
@@ -96,7 +103,14 @@ sockets.on('connection', ws => {
     if (member && room) {
       if (member.ws !== ws) return;
       if (msg.type === 'input') {
-        for (const key of controlNames) member.input[key] = msg[key] === true;
+        const input = neutral();
+        for (const key of controlNames) input[key] = msg[key] === true;
+        if (!room.members.every(player => player?.ws)) return;
+        const previous = member.pendingInput.at(-1)?.sequence ?? member.inputSequence;
+        const sequence = msg.sequence === undefined ? previous + 1 : msg.sequence;
+        if (typeof sequence !== 'number' || !Number.isSafeInteger(sequence) || sequence <= previous) return;
+        if (member.pendingInput.length >= 8) member.pendingInput.pop();
+        member.pendingInput.push({ input, sequence });
       }
       if (msg.type === 'chat' && typeof msg.text === 'string' && Date.now() >= member.chatAfter) {
         const text = msg.text.trim().slice(0, MAX_CHAT_LENGTH);
@@ -142,6 +156,8 @@ sockets.on('connection', ws => {
         returning.ws?.close();
         returning.ws = ws;
         returning.input = neutral();
+        returning.inputSequence = 0;
+        returning.pendingInput = [];
         returning.voice = false;
         member = returning;
       } else {
@@ -154,7 +170,7 @@ sockets.on('connection', ws => {
     if (!member) {
       const fallback = slot === 0 ? 'Sol' : 'Luna';
       const name = typeof msg.name === 'string' ? msg.name.trim().slice(0, 20) || fallback : fallback;
-      member = { name, token: randomUUID(), ws, input: neutral(), expires: 0, voice: false, chatAfter: 0 };
+      member = { name, token: randomUUID(), ws, input: neutral(), inputSequence: 0, pendingInput: [], expires: 0, voice: false, chatAfter: 0 };
       room.members[slot] = member;
     }
     clearTimeout(handshake);
@@ -180,6 +196,13 @@ setInterval(() => {
     for (const room of rooms.values()) {
       const [a, b] = room.members;
       if (a?.ws && b?.ws) {
+        for (const member of [a, b]) {
+          const next = member.pendingInput.shift();
+          if (next) {
+            member.input = next.input;
+            member.inputSequence = next.sequence;
+          }
+        }
         step(room.run, [a.input, b.input]);
       }
       if (tick % STEP_RATE === 0 && room.members.every(member => !member || (!member.ws && member.expires <= Date.now()))) rooms.delete(room.code);

@@ -124,6 +124,11 @@ export default function App() {
     if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(payload));
   }
 
+  function sendInput(controls: Controls) {
+    if (socket.current?.readyState !== WebSocket.OPEN) return;
+    send({ type: 'input', ...controls, sequence: roomMotion.input(controls, performance.now()) });
+  }
+
   function enter(next: Session) {
     sessionRef.current = next;
     setSession(next);
@@ -149,9 +154,14 @@ export default function App() {
       return;
     }
     socket.current = ws;
-    const timeout = window.setTimeout(() => ws.close(), 7000);
+    let timeout = window.setTimeout(() => ws.close(), startupDeadline ? Math.max(1000, startupDeadline - Date.now()) : 7000);
     let failed = false;
-    ws.onopen = () => ws.send(JSON.stringify(payload));
+    ws.onopen = () => {
+      if (id !== attempt.current) return;
+      clearTimeout(timeout);
+      timeout = window.setTimeout(() => ws.close(), 7000);
+      ws.send(JSON.stringify(payload));
+    };
     ws.onmessage = event => {
       if (id !== attempt.current) return;
       const msg = JSON.parse(event.data) as ServerMessage;
@@ -182,13 +192,13 @@ export default function App() {
       }
       if (msg.type === 'welcome') {
         clearTimeout(timeout);
-        roomMotion.clear();
+        roomMotion.clear(msg.slot);
         enter({ mode: 'online', code: msg.code, slot: msg.slot, token: msg.token });
         setCode(msg.code);
         setStatus('connected');
-        send({ type: 'input', ...input.current[0] });
+        sendInput(input.current[0]);
       }
-      roomMotion.push(msg.run, performance.now());
+      roomMotion.push(msg.run, performance.now(), msg.type === 'state' ? msg.inputSequence : undefined, msg.names.every(Boolean));
       accept(msg.run, msg.names);
     };
     ws.onclose = () => {
@@ -266,6 +276,10 @@ export default function App() {
   }, [remoteStream]);
 
   function localPlay(mode: 'solo' | 'local') {
+    ++attempt.current;
+    clearTimeout(retry.current);
+    socket.current?.close();
+    socket.current = null;
     setError('');
     const alone = mode === 'solo';
     accept(newRun(undefined, alone), [name.trim() || 'Sol', alone ? null : 'Luna']);
@@ -280,7 +294,7 @@ export default function App() {
       for (const key of controlNames) next[slot][key] ||= layout[key].some(code => held.current.has(code));
     });
     for (const key of touch.current.values()) next[local ? active : 0][key] = true;
-    if (!offline && controlNames.some(key => next[0][key] !== input.current[0][key])) send({ type: 'input', ...next[0] });
+    if (!offline && controlNames.some(key => next[0][key] !== input.current[0][key])) sendInput(next[0]);
     input.current = next;
   }
 
@@ -383,7 +397,7 @@ export default function App() {
             <label htmlFor="name">Your name <span>(optional)</span></label>
             <input id="name" value={name} onChange={e => setName(e.target.value)} maxLength={20} placeholder="Trail name" autoComplete="off" />
             <button className="primary" disabled={status === 'connecting'} onClick={() => connect({ type: 'host', name })}><Users size={19} />{status === 'connecting' ? 'Connecting…' : 'Host a room'}</button>
-            <p className="online-chat-note">Online rooms include text and voice chat.</p>
+            <p className="online-chat-note" role="status">{status === 'connecting' ? 'Connecting to the room server. The first connection after inactivity can take about a minute.' : 'Online rooms include text and voice chat.'}</p>
             <form onSubmit={join} className="join-form">
               <label htmlFor="code">Friend’s room code</label>
               <div>
@@ -392,8 +406,8 @@ export default function App() {
               </div>
             </form>
             {error && <p className="error" role="alert">{error}</p>}
-            <button className="secondary solo-button" onClick={() => localPlay('solo')} disabled={status === 'connecting'}><Compass size={19} /> Solo Adventure</button>
-            <button className="text-button" onClick={() => localPlay('local')} disabled={status === 'connecting'}>Local co-op on this device</button>
+            <button className="secondary solo-button" onClick={() => localPlay('solo')}><Compass size={19} /> Solo Adventure</button>
+            <button className="text-button" onClick={() => localPlay('local')}>Local co-op on this device</button>
           </div>
         </section>
         <section className="lobby-scene" aria-label="Fernwake Ruins preview">

@@ -63,7 +63,7 @@ export type ServerMessage =
   | { type: 'voice-presence'; ready: [boolean, boolean] }
   | { type: 'voice-signal'; signal: VoiceSignal }
   | { type: 'welcome'; code: string; slot: PlayerIndex; token: string; names: [string | null, string | null]; run: Run }
-  | { type: 'state'; names: [string | null, string | null]; run: Run }
+  | { type: 'state'; names: [string | null, string | null]; run: Run; inputSequence?: [number, number] }
   | { type: 'error'; message: string };
 
 function spawn({ x, y }: Point, slot: PlayerIndex): Player {
@@ -500,6 +500,17 @@ export function step(run: Run, controls: [Controls, Controls]) {
     run.hearts = MAX_HEARTS;
     react(run, 'trail');
   }
+}
+
+// Predict movement only. Gates, damage, checkpoints, and puzzle progress come from the server.
+export function predictPlayer(run: Run, slot: PlayerIndex, controls: Controls) {
+  const route = routeFor(run.seed, run.stage);
+  const nearby = routesAround(run.seed, run.stage).map(entry => entry.route);
+  const player = run.players[slot];
+  if (!player) return;
+  run.tick++;
+  movePlayer(player, controls, run, route, nearby);
+  applyChain(run, route, nearby);
 }
 
 export function objective(run: Run) {
