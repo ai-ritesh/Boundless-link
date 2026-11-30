@@ -38,7 +38,7 @@ export default function ExpeditionCanvas({ run, names, slot, preview = false, mo
     let previousResets: number | undefined;
     const resize = () => {
       const bounds = element.getBoundingClientRect();
-      if (bounds.width !== w || bounds.height !== h) view.ready = false;
+      if ((bounds.width > bounds.height) !== (w > h)) view.ready = false;
       w = bounds.width;
       h = bounds.height;
       view.compact = w <= 600 || (w > h && h <= 460);
@@ -53,7 +53,7 @@ export default function ExpeditionCanvas({ run, names, slot, preview = false, mo
     window.addEventListener('resize', resize);
     resize();
     const draw = (now: number) => {
-      const current = motion?.sample(now) ?? run.current;
+      const current = motion?.sample(performance.now()) ?? run.current;
       view.elapsed = Math.min(50, now - last);
       const smooth = 1 - Math.exp(-view.elapsed / 27);
       last = now;
